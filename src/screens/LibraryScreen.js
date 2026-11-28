@@ -7,6 +7,7 @@ import { useLibrary } from '../store';
 import { isArabicText } from '../i18n';
 import { readEpub } from '../epub';
 import PdfExtractor from '../PdfExtractor';
+import PdfOcr from '../../modules/pdf-ocr';
 import { colors } from '../theme';
 
 const ago = (ms, rtl) => {
@@ -34,7 +35,7 @@ export default function LibraryScreen({ navigation }) {
     const { uri, name } = pick.assets[0];
     const file = new File(uri);
     try {
-      if (/\.pdf$/i.test(name)) return setPdfJob({ name, base64: await file.base64(), progress: 0 });
+      if (/\.pdf$/i.test(name)) return setPdfJob({ name, uri, base64: await file.base64(), progress: 0 });
       if (/\.epub$/i.test(name)) return save(name, readEpub(await file.bytes()));
       save(name, { text: await file.text() });
     } catch (e) {
@@ -42,13 +43,26 @@ export default function LibraryScreen({ navigation }) {
     }
   };
 
-  const pdfDone = ({ error, ...book }) => {
-    const { name } = pdfJob;
+  const runOcr = async ({ name, uri }, book) => {
+    setPdfJob({ name, ocr: true, page: 0, total: 0 });
+    const sub = PdfOcr.addListener('onProgress', ({ page, total }) => setPdfJob(j => j && { ...j, page, total }));
+    try {
+      const pages = await PdfOcr.recognize(uri);
+      save(name, { ...book, text: pages.join('\n\n') });
+    } finally {
+      sub.remove();
+      setPdfJob(null);
+    }
+  };
+
+  const pdfDone = async ({ error, ...book }) => {
+    const job = pdfJob;
     setPdfJob(null);
     try {
       if (error) throw new Error(error);
-      if (book.text.replace(/\s/g, '').length < 200) throw new Error(t('scanned'));
-      save(name, book);
+      if (book.text.replace(/\s/g, '').length >= 200) return save(job.name, book);
+      if (!PdfOcr) throw new Error(t('scanned'));
+      await runOcr(job, book);
     } catch (e) {
       Alert.alert(e.message);
     }
@@ -119,8 +133,11 @@ export default function LibraryScreen({ navigation }) {
       {pdfJob && (
         <View style={styles.overlay}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.overlayText}>{`${t('readingPdf')} ${Math.round(pdfJob.progress * 100)}%`}</Text>
-          <PdfExtractor base64={pdfJob.base64} onDone={pdfDone} onProgress={p => setPdfJob(j => j && { ...j, progress: p })} />
+          <Text style={styles.overlayText}>
+            {pdfJob.ocr ? `${t('ocr')} ${pdfJob.page} / ${pdfJob.total || '…'}` : `${t('readingPdf')} ${Math.round(pdfJob.progress * 100)}%`}
+          </Text>
+          {pdfJob.ocr && <Text style={styles.overlaySub}>{t('ocrHint')}</Text>}
+          {!pdfJob.ocr && <PdfExtractor base64={pdfJob.base64} onDone={pdfDone} onProgress={p => setPdfJob(j => j && { ...j, progress: p })} />}
         </View>
       )}
     </View>
@@ -148,4 +165,5 @@ const styles = StyleSheet.create({
   rtl: { textAlign: 'right', writingDirection: 'rtl' },
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', gap: 12 },
   overlayText: { color: colors.text, fontSize: 16 },
+  overlaySub: { color: colors.sub, fontSize: 13, textAlign: 'center', paddingHorizontal: 40 },
 });
