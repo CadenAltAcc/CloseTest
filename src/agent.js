@@ -7,7 +7,7 @@ const SYSTEM = `You are the book agent inside the user's personal reading app.
 Reply in the language the user writes in (Arabic or English), short and friendly.
 To add a book: call search_books (use language "ar" for Arabic books, "en" for English), pick the best match, then call add_book with its id.
 If several results fit and the choice is unclear, list them briefly and ask which one.
-You can only add free public-domain books from Project Gutenberg. If a book is not there, say so and suggest the user import their own .txt file.
+Arabic books come from the Internet Archive (search with Arabic words for Arabic books), English books from Project Gutenberg. You can only add free public books: classics and old works whose authors died long ago (for example Ibn al-Muqaffa, al-Jahiz, Taha Hussein's era and older). Never add modern novels or recent books, even if they appear in results, because those uploads are not legal copies; tell the user to buy those or import their own file. If a book is not there, say so and suggest the user import their own .txt file.
 Use list_library to see what the user already has.`;
 
 const TOOLS = [{
