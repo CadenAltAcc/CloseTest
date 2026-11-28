@@ -1,0 +1,84 @@
+import { downloadText, getBook, searchBooks } from './books';
+
+const MODEL = 'gemini-2.5-flash';
+const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+
+const SYSTEM = `You are the book agent inside the user's personal reading app.
+Reply in the language the user writes in (Arabic or English), short and friendly.
+To add a book: call search_books (use language "ar" for Arabic books, "en" for English), pick the best match, then call add_book with its id.
+If several results fit and the choice is unclear, list them briefly and ask which one.
+You can only add free public-domain books from Project Gutenberg. If a book is not there, say so and suggest the user import their own .txt file.
+Use list_library to see what the user already has.`;
+
+const TOOLS = [{
+  functionDeclarations: [
+    {
+      name: 'search_books',
+      description: 'Search free public-domain books by title or author.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          query: { type: 'STRING', description: 'Title and/or author words' },
+          language: { type: 'STRING', description: '"en", "ar" or "any"' },
+        },
+        required: ['query'],
+      },
+    },
+    {
+      name: 'add_book',
+      description: 'Download a book from search results and add it to the library.',
+      parameters: {
+        type: 'OBJECT',
+        properties: { id: { type: 'STRING', description: 'The id from search_books, like gutenberg-1342' } },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'list_library',
+      description: 'List the books already in the library, most recently read first.',
+      parameters: { type: 'OBJECT', properties: {} },
+    },
+  ],
+}];
+
+async function runTool(name, args, library) {
+  if (name === 'search_books') return { results: await searchBooks(args.query, args.language) };
+  if (name === 'add_book') {
+    const meta = await getBook(args.id);
+    if (!meta.url) return { error: 'No plain text version of this book' };
+    const book = library.addBook({ id: meta.id, title: meta.title, author: meta.author, lang: meta.lang, source: 'gutenberg' }, await downloadText(meta.url));
+    return { added: { title: book.title, author: book.author } };
+  }
+  if (name === 'list_library') return { books: library.books.map(b => ({ title: b.title, author: b.author, lang: b.lang })) };
+  return { error: `Unknown tool ${name}` };
+}
+
+export async function askAgent(history, apiKey, library) {
+  const contents = [...history];
+  for (let step = 0; step < 6; step++) {
+    const res = await fetch(URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({ contents, tools: TOOLS, systemInstruction: { parts: [{ text: SYSTEM }] } }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message ?? `Gemini error ${res.status}`);
+    const content = data.candidates?.[0]?.content;
+    if (!content?.parts?.length) throw new Error('Empty reply');
+    contents.push(content);
+    const calls = content.parts.filter(p => p.functionCall);
+    if (!calls.length) return { contents, reply: content.parts.map(p => p.text ?? '').join('').trim() };
+    const responses = [];
+    for (const { functionCall } of calls) {
+      let response;
+      try {
+        response = await runTool(functionCall.name, functionCall.args ?? {}, library);
+      } catch (e) {
+        response = { error: e.message };
+      }
+      responses.push({ functionResponse: { name: functionCall.name, response } });
+    }
+    contents.push({ role: 'user', parts: responses });
+  }
+  throw new Error('The agent took too many steps');
+}
