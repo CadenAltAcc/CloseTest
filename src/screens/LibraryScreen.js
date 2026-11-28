@@ -7,7 +7,7 @@ import { useLibrary } from '../store';
 import { isArabicText } from '../i18n';
 import { readEpub } from '../epub';
 import PdfExtractor from '../PdfExtractor';
-import PdfOcr from '../../modules/pdf-ocr';
+import PdfOcr, { PdfPagesView } from '../../modules/pdf-ocr';
 import { colors } from '../theme';
 
 const ago = (ms, rtl) => {
@@ -23,11 +23,19 @@ export default function LibraryScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [pdfJob, setPdfJob] = useState(null);
 
-  const save = (name, { title, author, text }) => {
+  const save = (name, { title, author, text }, pdf) => {
     if (!text?.trim()) throw new Error(t('noText'));
     const sample = text.slice(0, 4000);
-    addBook({ id: `file-${Date.now()}`, title: title || name.replace(/\.(txt|epub|pdf)$/i, ''), author: author || '', lang: isArabicText(sample) ? 'ar' : 'en', source: 'file' }, text);
+    addBook({ id: `file-${Date.now()}`, title: title || name.replace(/\.(txt|epub|pdf)$/i, ''), author: author || '', lang: isArabicText(sample) ? 'ar' : 'en', source: 'file' }, text, pdf);
   };
+
+  const joinPages = pages =>
+    pages.reduce((all, page) => {
+      const text = page.trim();
+      if (!text) return all;
+      if (!all) return text;
+      return /[.!?؟۔:"»)]$/.test(all) ? `${all}\n\n${text}` : `${all} ${text}`;
+    }, '');
 
   const importFile = async () => {
     const pick = await DocumentPicker.getDocumentAsync({ type: ['text/plain', 'application/epub+zip', 'application/pdf'], copyToCacheDirectory: true });
@@ -48,7 +56,7 @@ export default function LibraryScreen({ navigation }) {
     const sub = PdfOcr.addListener('onProgress', ({ page, total }) => setPdfJob(j => j && { ...j, page, total }));
     try {
       const pages = await PdfOcr.recognize(uri);
-      save(name, { ...book, text: pages.join('\n\n') });
+      save(name, { ...book, text: joinPages(pages) }, { uri, pages: pages.length });
     } finally {
       sub.remove();
       setPdfJob(null);
@@ -60,7 +68,7 @@ export default function LibraryScreen({ navigation }) {
     setPdfJob(null);
     try {
       if (error) throw new Error(error);
-      if (book.text.replace(/\s/g, '').length >= 200) return save(job.name, book);
+      if (book.text.replace(/\s/g, '').length >= 200) return save(job.name, book, PdfPagesView && { uri: job.uri, pages: book.pages });
       if (!PdfOcr) throw new Error(t('scanned'));
       await runOcr(job, book);
     } catch (e) {
@@ -104,7 +112,9 @@ export default function LibraryScreen({ navigation }) {
         contentContainerStyle={styles.list}
         ListEmptyComponent={<Text style={styles.empty}>{t('empty')}</Text>}
         renderItem={({ item }) => {
-          const progress = item.length ? Math.round(((item.savePoint ?? item.position) / item.length) * 100) : 0;
+          const progress = item.view === 'pages'
+            ? Math.round((((item.savePage ?? item.page) + 1) / (item.pages || 1)) * 100)
+            : item.length ? Math.round(((item.savePoint ?? item.position) / item.length) * 100) : 0;
           const ar = item.lang === 'ar';
           return (
             <Pressable
@@ -122,7 +132,7 @@ export default function LibraryScreen({ navigation }) {
                   <View style={styles.bar}><View style={[styles.fill, { width: `${progress}%` }]} /></View>
                   <Text style={[styles.meta, ar && styles.rtl]}>
                     {item.lastReadAt ? `${progress}% · ${ago(item.lastReadAt, rtl)}` : t('neverRead')}
-                    {item.savePoint != null ? '  🔖' : ''}
+                    {item.savePoint != null || item.savePage != null ? '  🔖' : ''}
                   </Text>
                 </View>
               </View>

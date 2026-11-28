@@ -1,3 +1,6 @@
-import { requireOptionalNativeModule } from 'expo-modules-core';
+import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
 
-export default requireOptionalNativeModule('PdfOcr');
+const PdfOcr = requireOptionalNativeModule('PdfOcr');
+
+export const PdfPagesView = PdfOcr ? requireNativeViewManager('PdfOcr') : null;
+export default PdfOcr;

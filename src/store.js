@@ -9,6 +9,7 @@ const SETTINGS_KEY = 'settings.v1';
 const Ctx = createContext(null);
 
 const bookFile = id => new File(Paths.document, `${id.replace(/[^\w-]/g, '_')}.json`);
+export const pdfFile = id => new File(Paths.document, `${id.replace(/[^\w-]/g, '_')}.pdf`);
 
 export function LibraryProvider({ children }) {
   const [books, setBooks] = useState([]);
@@ -36,20 +37,28 @@ export function LibraryProvider({ children }) {
     setBooks(list => list.map(b => (b.id === id ? { ...b, ...patch } : b)));
   }, []);
 
-  const addBook = useCallback((meta, rawText) => {
+  const addBook = useCallback((meta, rawText, pdf) => {
     const paragraphs = toParagraphs(rawText);
     if (!paragraphs.length) throw new Error('The book is empty');
     const file = bookFile(meta.id);
     if (!file.exists) file.create();
     file.write(JSON.stringify(paragraphs));
-    const book = { ...meta, length: paragraphs.length, position: 0, savePoint: null, addedAt: Date.now(), lastReadAt: null };
+    if (pdf) new File(pdf.uri).copy(pdfFile(meta.id));
+    const book = {
+      ...meta,
+      length: paragraphs.length,
+      position: 0,
+      savePoint: null,
+      addedAt: Date.now(),
+      lastReadAt: null,
+      ...(pdf && { pdf: true, pages: pdf.pages, page: 0, savePage: null, view: 'pages' }),
+    };
     setBooks(list => [book, ...list.filter(b => b.id !== meta.id)]);
     return book;
   }, []);
 
   const removeBook = useCallback(id => {
-    const file = bookFile(id);
-    if (file.exists) file.delete();
+    [bookFile(id), pdfFile(id)].forEach(f => f.exists && f.delete());
     setBooks(list => list.filter(b => b.id !== id));
   }, []);
 

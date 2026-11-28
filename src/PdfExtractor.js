@@ -28,7 +28,7 @@ window.extract = async b64 => {
       pages.push(out);
       if (n % 10 === 0) send({ progress: n / pdf.numPages });
     }
-    send({ text: pages.join('\\n\\n'), title: meta.info?.Title || '', author: meta.info?.Author || '' });
+    send({ text: pages.join('\\n\\n'), pages: pdf.numPages, title: meta.info?.Title || '', author: meta.info?.Author || '' });
   } catch (e) {
     send({ error: String(e.message || e) });
   }
