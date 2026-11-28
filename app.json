@@ -8,7 +8,10 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.closetest.app"
+      "bundleIdentifier": "com.closetest.app",
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,6 +23,19 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "d00209f4-d6cd-4550-b8a0-830c5919e0ff"
+      }
+    },
+    "owner": "16k_caden",
+    "updates": {
+      "url": "https://u.expo.dev/d00209f4-d6cd-4550-b8a0-830c5919e0ff",
+      "checkAutomatically": "ON_LOAD",
+      "requestHeaders": {
+        "expo-channel-name": "main"
+      }
     }
   }
 }
