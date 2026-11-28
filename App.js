@@ -1,4 +1,6 @@
 import 'react-native-gesture-handler';
+import { useEffect } from 'react';
+import * as Updates from 'expo-updates';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -90,6 +92,12 @@ function DrawerScreen() {
 
 function Root() {
   const { ready } = useLibrary();
+  useEffect(() => {
+    if (__DEV__) return;
+    Updates.checkForUpdateAsync()
+      .then(r => r.isAvailable && Updates.fetchUpdateAsync().then(() => Updates.reloadAsync()))
+      .catch(() => {});
+  }, []);
   if (!ready) return <View style={styles.boot} />;
   return (
     <NavigationContainer theme={theme}>
