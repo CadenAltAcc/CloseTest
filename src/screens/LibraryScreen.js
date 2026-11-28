@@ -1,10 +1,12 @@
 import { useLayoutEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { useLibrary } from '../store';
 import { isArabicText } from '../i18n';
+import { readEpub } from '../epub';
+import PdfExtractor from '../PdfExtractor';
 import { colors } from '../theme';
 
 const ago = (ms, rtl) => {
@@ -18,14 +20,35 @@ const ago = (ms, rtl) => {
 export default function LibraryScreen({ navigation }) {
   const { books, filter, t, rtl, addBook, removeBook } = useLibrary();
   const [query, setQuery] = useState('');
+  const [pdfJob, setPdfJob] = useState(null);
 
-  const importTxt = async () => {
-    const pick = await DocumentPicker.getDocumentAsync({ type: 'text/plain', copyToCacheDirectory: true });
+  const save = (name, { title, author, text }) => {
+    if (!text?.trim()) throw new Error(t('noText'));
+    const sample = text.slice(0, 4000);
+    addBook({ id: `file-${Date.now()}`, title: title || name.replace(/\.(txt|epub|pdf)$/i, ''), author: author || '', lang: isArabicText(sample) ? 'ar' : 'en', source: 'file' }, text);
+  };
+
+  const importFile = async () => {
+    const pick = await DocumentPicker.getDocumentAsync({ type: ['text/plain', 'application/epub+zip', 'application/pdf'], copyToCacheDirectory: true });
     if (pick.canceled) return;
-    const asset = pick.assets[0];
+    const { uri, name } = pick.assets[0];
+    const file = new File(uri);
     try {
-      const text = await new File(asset.uri).text();
-      addBook({ id: `file-${Date.now()}`, title: asset.name.replace(/\.txt$/i, ''), author: '', lang: isArabicText(text.slice(0, 2000)) ? 'ar' : 'en', source: 'file' }, text);
+      if (/\.pdf$/i.test(name)) return setPdfJob({ name, base64: await file.base64(), progress: 0 });
+      if (/\.epub$/i.test(name)) return save(name, readEpub(await file.bytes()));
+      save(name, { text: await file.text() });
+    } catch (e) {
+      Alert.alert(e.message);
+    }
+  };
+
+  const pdfDone = ({ error, ...book }) => {
+    const { name } = pdfJob;
+    setPdfJob(null);
+    try {
+      if (error) throw new Error(error);
+      if (book.text.replace(/\s/g, '').length < 200) throw new Error(t('scanned'));
+      save(name, book);
     } catch (e) {
       Alert.alert(e.message);
     }
@@ -34,7 +57,7 @@ export default function LibraryScreen({ navigation }) {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable onPress={importTxt} hitSlop={10} style={styles.headerBtn}>
+        <Pressable onPress={importFile} hitSlop={10} style={styles.headerBtn}>
           <Ionicons name="add-circle-outline" size={26} color={colors.accent} />
         </Pressable>
       ),
@@ -93,6 +116,13 @@ export default function LibraryScreen({ navigation }) {
           );
         }}
       />
+      {pdfJob && (
+        <View style={styles.overlay}>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={styles.overlayText}>{`${t('readingPdf')} ${Math.round(pdfJob.progress * 100)}%`}</Text>
+          <PdfExtractor base64={pdfJob.base64} onDone={pdfDone} onProgress={p => setPdfJob(j => j && { ...j, progress: p })} />
+        </View>
+      )}
     </View>
   );
 }
@@ -116,4 +146,6 @@ const styles = StyleSheet.create({
   fill: { height: 4, backgroundColor: colors.accent },
   meta: { color: colors.sub, fontSize: 12, marginTop: 2 },
   rtl: { textAlign: 'right', writingDirection: 'rtl' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  overlayText: { color: colors.text, fontSize: 16 },
 });
