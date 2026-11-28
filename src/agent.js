@@ -1,7 +1,23 @@
 import { downloadText, getBook, searchBooks } from './books';
 
-const MODEL = 'gemini-2.5-flash';
-const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const endpoint = model => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+async function generate(body, apiKey) {
+  let last;
+  for (const model of MODELS) {
+    const res = await fetch(endpoint(model), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body,
+    });
+    const data = await res.json();
+    if (res.ok) return data;
+    last = data.error?.message ?? `Gemini error ${res.status}`;
+    if (![404, 429, 500, 503].includes(res.status)) break;
+  }
+  throw new Error(last);
+}
 
 const SYSTEM = `You are the book agent inside the user's personal reading app.
 Reply in the language the user writes in (Arabic or English), short and friendly.
@@ -56,13 +72,7 @@ async function runTool(name, args, library) {
 export async function askAgent(history, apiKey, library) {
   const contents = [...history];
   for (let step = 0; step < 6; step++) {
-    const res = await fetch(URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({ contents, tools: TOOLS, systemInstruction: { parts: [{ text: SYSTEM }] } }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error?.message ?? `Gemini error ${res.status}`);
+    const data = await generate(JSON.stringify({ contents, tools: TOOLS, systemInstruction: { parts: [{ text: SYSTEM }] } }), apiKey);
     const content = data.candidates?.[0]?.content;
     if (!content?.parts?.length) throw new Error('Empty reply');
     contents.push(content);

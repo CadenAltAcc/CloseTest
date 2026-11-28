@@ -22,13 +22,14 @@ export default function ChatScreen() {
     if (!text || busy) return;
     setInput('');
     setMessages(m => [...m, { from: 'me', text }]);
-    if (!settings.geminiKey) {
+    const apiKey = settings.geminiKey || process.env.EXPO_PUBLIC_GEMINI_KEY;
+    if (!apiKey) {
       setMessages(m => [...m, { from: 'agent', text: t('noKey') }]);
       return;
     }
     setBusy(true);
     try {
-      const { contents, reply } = await askAgent([...history, { role: 'user', parts: [{ text }] }], settings.geminiKey, library);
+      const { contents, reply } = await askAgent([...history, { role: 'user', parts: [{ text }] }], apiKey, library);
       setHistory(contents.slice(-30));
       setMessages(m => [...m, { from: 'agent', text: reply || '...' }]);
     } catch (e) {
