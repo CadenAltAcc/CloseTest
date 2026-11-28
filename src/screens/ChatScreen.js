@@ -23,13 +23,14 @@ export default function ChatScreen() {
     setInput('');
     setMessages(m => [...m, { from: 'me', text }]);
     const apiKey = settings.geminiKey || process.env.EXPO_PUBLIC_GEMINI_KEY;
+    const step = s => setMessages(m => [...m, { from: 'step', text: s }]);
     if (!apiKey) {
       setMessages(m => [...m, { from: 'agent', text: t('noKey') }]);
       return;
     }
     setBusy(true);
     try {
-      const { contents, reply } = await askAgent([...history, { role: 'user', parts: [{ text }] }], apiKey, library);
+      const { contents, reply } = await askAgent([...history, { role: 'user', parts: [{ text }] }], apiKey, library, step);
       setHistory(contents.slice(-30));
       setMessages(m => [...m, { from: 'agent', text: reply || '...' }]);
     } catch (e) {
@@ -51,6 +52,7 @@ export default function ChatScreen() {
         ListFooterComponent={busy ? <Text style={styles.busy}>{t('thinking')}</Text> : null}
         renderItem={({ item }) => {
           const ar = isArabicText(item.text);
+          if (item.from === 'step') return <Text style={[styles.step, ar && styles.rtl]}>{item.text}</Text>;
           return (
             <View style={[styles.bubble, item.from === 'me' ? styles.me : styles.agent]}>
               <Text style={[styles.text, item.from === 'me' && styles.meText, item.error && styles.error, ar && styles.rtl]}>{item.text}</Text>
@@ -80,6 +82,7 @@ const styles = StyleSheet.create({
   list: { padding: 16, gap: 10 },
   hint: { color: colors.sub, textAlign: 'center', marginBottom: 10, lineHeight: 20 },
   busy: { color: colors.sub, marginTop: 6, fontStyle: 'italic' },
+  step: { color: colors.sub, fontSize: 13, paddingHorizontal: 6 },
   bubble: { maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
   me: { alignSelf: 'flex-end', backgroundColor: colors.accent },
   agent: { alignSelf: 'flex-start', backgroundColor: colors.card },
