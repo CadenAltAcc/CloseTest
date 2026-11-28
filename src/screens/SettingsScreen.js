@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import * as Updates from 'expo-updates';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLibrary } from '../store';
 import { colors } from '../theme';
@@ -11,6 +13,20 @@ const Choice = ({ label, active, onPress }) => (
 export default function SettingsScreen() {
   const { settings, setSettings, t, rtl } = useLibrary();
   const align = rtl && styles.rtl;
+  const [status, setStatus] = useState('');
+
+  const checkUpdate = async () => {
+    setStatus('Checking...');
+    try {
+      const result = await Updates.checkForUpdateAsync();
+      if (!result.isAvailable) return setStatus('No new update');
+      setStatus('Downloading...');
+      await Updates.fetchUpdateAsync();
+      await Updates.reloadAsync();
+    } catch (e) {
+      setStatus(`Error: ${e.message}`);
+    }
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -41,6 +57,15 @@ export default function SettingsScreen() {
       <Pressable onPress={() => Linking.openURL('https://aistudio.google.com/apikey')}>
         <Text style={[styles.link, align]}>{t('geminiHelp')}</Text>
       </Pressable>
+
+      <Text style={[styles.label, align]}>Updates</Text>
+      <Text style={styles.small}>
+        {`${Updates.isEmbeddedLaunch ? 'Built-in version' : 'Update'} ${Updates.updateId?.slice(0, 8) ?? '-'} · runtime ${Updates.runtimeVersion ?? '-'} · ${Updates.channel ?? '-'}\nAI key: ${process.env.EXPO_PUBLIC_GEMINI_KEY || settings.geminiKey ? 'yes' : 'no'}`}
+      </Text>
+      <Pressable onPress={checkUpdate} style={styles.choice}>
+        <Text style={styles.choiceText}>Check for update</Text>
+      </Pressable>
+      {!!status && <Text style={styles.small}>{status}</Text>}
     </ScrollView>
   );
 }
@@ -58,4 +83,5 @@ const styles = StyleSheet.create({
   input: { backgroundColor: colors.card, color: colors.text, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   link: { color: colors.accent, fontSize: 14 },
   rtl: { textAlign: 'right' },
+  small: { color: colors.sub, fontSize: 13, lineHeight: 19 },
 });
