@@ -14,6 +14,7 @@ import { LibraryProvider, useLibrary } from './src/store';
 import LibraryScreen from './src/screens/LibraryScreen';
 import ReaderScreen from './src/screens/ReaderScreen';
 import ChatScreen from './src/screens/ChatScreen';
+import GermanScreen from './src/screens/GermanScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import { colors } from './src/theme';
 
@@ -22,14 +23,15 @@ const Drawer = createDrawerNavigator();
 const Tabs = createBottomTabNavigator();
 
 const theme = { ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg, text: colors.text, border: colors.line, primary: colors.accent } };
-const tabIcons = { Library: 'library', Chat: 'chatbubbles', Settings: 'settings' };
+const tabIcons = { Library: 'library', German: 'school', Chat: 'chatbubbles', Settings: 'settings' };
+const tabTitles = { Library: 'library', German: 'german', Chat: 'chat', Settings: 'settings' };
 
 function TabsScreen() {
   const { t } = useLibrary();
   return (
     <Tabs.Navigator
       screenOptions={({ route, navigation }) => ({
-        title: t(route.name === 'Chat' ? 'chat' : route.name.toLowerCase()),
+        title: t(tabTitles[route.name]),
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.sub,
         tabBarIcon: ({ color, size, focused }) => (
@@ -43,6 +45,7 @@ function TabsScreen() {
       })}
     >
       <Tabs.Screen name="Library" component={LibraryScreen} />
+      <Tabs.Screen name="German" component={GermanScreen} />
       <Tabs.Screen name="Chat" component={ChatScreen} />
       <Tabs.Screen name="Settings" component={SettingsScreen} />
     </Tabs.Navigator>

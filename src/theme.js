@@ -6,6 +6,7 @@ export const colors = {
   sub: '#a39a8c',
   accent: '#e0a458',
   danger: '#e5484d',
+  good: '#46a758',
   paper: '#f6efe2',
   ink: '#2a2520',
 };
